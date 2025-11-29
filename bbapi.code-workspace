@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"name": "bbapi",
+			"path": ".."
+		}
+	],
+	"settings": {
+		"files.readonlyInclude": {
+			"/eos/user/b/bbapi/flashggNew/CMSSW_14_1_0_pre4/src/flashggFinalFit/Signal/tools/finalModel.py": true,
+			"/eos/user/b/bbapi/flashggNew/CMSSW_14_1_0_pre4/src/flashggFinalFit/Signal/simpleFit.py": true,
+			"/eos/user/b/bbapi/flashggNew/CMSSW_14_1_0_pre4/src/flashggFinalFit/Signal/tools/simultaneousFit.py": true,
+			"/eos/user/b/bbapi/flashggNew/CMSSW_14_1_0_pre4/src/flashggFinalFit/Signal/tools/plottingTools.py": true,
+			"/eos/user/b/bbapi/flashggNew/CMSSW_14_1_0_pre4/src/flashggFinalFit/Signal/scripts/signalFit.py": true
+		}
+	}
+}

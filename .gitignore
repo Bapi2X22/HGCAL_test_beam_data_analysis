@@ -1,0 +1,35 @@
+# Ignore ROOT files
+*.root
+
+# Ignore Parquet files
+*.parquet
+
+# Ignore image files
+*.png
+
+# Ignore PDF files
+*.pdf
+
+# Ignore CSV files
+*.csv
+
+*.pt
+
+*.pickle
+
+*.npy
+
+energy_to_files_MC.json
+energy_to_files_DATA.json
+layer_energy_jagged.pkl
+*.h5
+
+process/
+
+mgbasedir/
+
+InputCards/
+
+processed_files_good_rechits/
+
+decay_chains.txt
