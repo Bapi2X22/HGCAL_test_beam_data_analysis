@@ -17,7 +17,7 @@ DATA_base = "./processed_files_good_rechits_DATA/merged/E_"
 outroot = ROOT.TFile("Energy_sums_MC_DATA.root", "RECREATE")
 
 # Directory for plots
-plot_dir = "Energy_sums_plots_Data_vs_MC"
+plot_dir = "/eos/user/b/bbapi/www/HGCAL_Data_Analysis/Energy_sums_plots_Data_vs_MC"
 os.makedirs(plot_dir, exist_ok=True)
 
 # Loop over all energies

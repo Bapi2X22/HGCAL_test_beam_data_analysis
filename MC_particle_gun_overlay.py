@@ -14,7 +14,7 @@ energies = [20, 30, 50, 80, 100, 120, 150, 200, 250, 300]
 MC_base   = "./processed_files_good_rechits_MC/merged/E_"
 DATA_base = "./processed_files_good_rechits_DATA/merged/E_"
 pkl_file  = "layer_energy_jagged.pkl"   # previous one
-scale_prev = 2180.5   # if you used (sum * 2180.5) + 0.5 earlier, set scale_prev = 2180.5 and offset_prev = 0.5
+scale_prev = 2880.5   # if you used (sum * 2180.5) + 0.5 earlier, set scale_prev = 2180.5 and offset_prev = 0.5
 offset_prev = 0.5
 # If you want to apply that scaling to the pickle sums, uncomment and set:
 # scale_prev = 2180.5
@@ -22,7 +22,7 @@ offset_prev = 0.5
 # -----------------------------------
 
 out_root_name = "Energy_sums_all_sources.root"
-plot_base_dir = "Energy_sum_plots_all_sources"
+plot_base_dir = "/eos/user/b/bbapi/www/HGCAL_Data_Analysis/Energy_sum_plots_all_sources"
 os.makedirs(plot_base_dir, exist_ok=True)
 
 # Load pickle (optional)

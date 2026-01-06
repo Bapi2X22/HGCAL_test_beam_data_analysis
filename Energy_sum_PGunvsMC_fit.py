@@ -1,0 +1,655 @@
+# import awkward as ak
+# import uproot
+# import numpy as np
+# import ROOT
+# import pickle
+# import os
+
+# ROOT.gROOT.SetBatch(True)
+# ROOT.gStyle.SetOptStat(0)
+
+# # ==================================================
+# # Cruijff function
+# # ==================================================
+# # def Cruijff(x, par):
+# #     mean, sigmaL, sigmaR, alphaL, alphaR, norm = par
+# #     dx = x[0] - mean
+
+# #     if dx < 0:
+# #         sigma2 = 2.0 * sigmaL**2 + alphaL * dx**2
+# #     else:
+# #         sigma2 = 2.0 * sigmaR**2 + alphaR * dx**2
+
+# #     if sigma2 <= 0 or not np.isfinite(sigma2):
+# #         return 0.0
+
+# #     return norm * np.exp(-dx * dx / sigma2)
+
+# def Cruijff(x, par):
+#     mean   = par[0]
+#     sigmaL = par[1]
+#     sigmaR = par[2]
+#     alphaL = par[3]
+#     alphaR = par[4]
+#     norm   = par[5]
+
+#     dx = x[0] - mean
+
+#     if dx < 0:
+#         sigma2 = 2.0 * sigmaL * sigmaL + alphaL * dx * dx
+#     else:
+#         sigma2 = 2.0 * sigmaR * sigmaR + alphaR * dx * dx
+
+#     if sigma2 <= 0 or not np.isfinite(sigma2):
+#         return 0.0
+
+#     exponent = -dx * dx / sigma2
+#     if not np.isfinite(exponent):
+#         return 0.0
+
+#     return norm * np.exp(exponent)
+
+
+
+# # ==================================================
+# # Dynamic fit range around peak
+# # ==================================================
+# def get_dynamic_fit_range(hist, coverage=0.95):
+#     peak = hist.GetMaximumBin()
+#     total = hist.Integral()
+#     integ = hist.GetBinContent(peak)
+
+#     lo = hi = peak
+#     while integ / total < coverage:
+#         if lo > 1:
+#             lo -= 1
+#             integ += hist.GetBinContent(lo)
+#         if hi < hist.GetNbinsX():
+#             hi += 1
+#             integ += hist.GetBinContent(hi)
+#         if lo == 1 and hi == hist.GetNbinsX():
+#             break
+
+#     return hist.GetBinLowEdge(lo), hist.GetBinLowEdge(hi + 1)
+
+
+# # ==================================================
+# # PGun → event-level energy sum
+# # data[E][layer][event][rechit]
+# # ==================================================
+# def event_energy_from_PGun_energy(energy_dict):
+#     layers = list(energy_dict.keys())
+#     n_events = len(energy_dict[layers[0]])
+
+#     evt_sum = np.zeros(n_events)
+#     for layer in layers:
+#         for i_evt, rechits in enumerate(energy_dict[layer]):
+#             # calibration applied PER rechit
+#             evt_sum[i_evt] += sum(2180.5 * e + 0.5 for e in rechits)
+
+#     return evt_sum
+
+
+# # ==================================================
+# # Inputs
+# # ==================================================
+# energies = [20, 30, 50, 80, 100, 120, 150, 200, 250, 300]
+
+# MC_base  = "./processed_files_good_rechits_MC/merged/E_"
+# PGun_FILE = "layer_energy_jagged.PGun"
+
+# outdir = "/eos/user/b/bbapi/www/HGCAL_Data_Analysis/Overlay_Cruijff_MC_vs_PGun"
+# os.makedirs(outdir, exist_ok=True)
+
+# # ==================================================
+# # Load PGun once
+# # ==================================================
+# with open(PGun_FILE, "rb") as f:
+#     PGun_data = pickle.load(f)
+
+# # ==================================================
+# # Loop over energies
+# # ==================================================
+# for E in energies:
+#     print(f"\n=== {E} GeV ===")
+
+#     # ------------------------------
+#     # MC
+#     # ------------------------------
+#     mc_file = f"{MC_base}{E}GeV_merged.root"
+#     mc_tree = uproot.open(mc_file)["rechitntupler/hits"]
+
+#     mc_arr = mc_tree.arrays(
+#         ["rechit_energy", "rechit_layer"],
+#         library="ak"
+#     )
+#     mc_arr = mc_arr[mc_arr.rechit_layer <= 28]
+
+#     mc_sum = ak.sum(mc_arr.rechit_energy, axis=1).to_numpy()
+#       # SAME calibration as PGun
+
+#     # ------------------------------
+#     # PGun
+#     # ------------------------------
+#     PGun_sum = event_energy_from_PGun_energy(PGun_data[E])
+
+#     # ------------------------------
+#     # Common range
+#     # ------------------------------
+#     raw = np.concatenate([mc_sum, PGun_sum])
+#     xmin, xmax = np.percentile(raw, [0.5, 99.5])
+#     dx = xmax - xmin
+#     xmin -= 0.05 * dx
+#     xmax += 0.05 * dx
+
+#     # ------------------------------
+#     # Histograms
+#     # ------------------------------
+#     hMC = ROOT.TH1F(f"hMC_{E}", "", 200, xmin, xmax)
+#     hPGun = ROOT.TH1F(f"hPGun_{E}", "", 200, xmin, xmax)
+
+#     for x in mc_sum:
+#         hMC.Fill(x)
+#     for x in PGun_sum:
+#         hPGun.Fill(x)
+
+#     hMC.Scale(1.0 / hMC.Integral())
+#     hPGun.Scale(1.0 / hPGun.Integral())
+
+#     hMC.SetLineColor(ROOT.kRed)
+#     hMC.SetLineWidth(2)
+#     hPGun.SetLineColor(ROOT.kBlue)
+#     hPGun.SetLineWidth(2)
+
+#     # ------------------------------
+#     # Fit ranges
+#     # ------------------------------
+#     loMC, hiMC   = get_dynamic_fit_range(hMC)
+#     loPGun, hiPGun = get_dynamic_fit_range(hPGun)
+
+#     # ------------------------------
+#     # Cruijff fits
+#     # ------------------------------
+#     fMC = ROOT.TF1(f"fMC_{E}", Cruijff, loMC, hiMC, 6)
+#     fPGun = ROOT.TF1(f"fPGun_{E}", Cruijff, loPGun, hiPGun, 6)
+
+#     for f, h in [(fMC, hMC), (fPGun, hPGun)]:
+#         mean = h.GetMean()
+#         rms  = h.GetRMS()
+#         norm = h.GetMaximum()
+#         f.SetParameters(mean, rms, rms, 0.1, 0.1, norm)
+#         f.SetParLimits(0, mean - 2*rms, mean + 2*rms)
+#         f.SetParLimits(1, 0.001, 1.0)
+#         f.SetParLimits(2, 0.001, 1.0)
+#         f.SetParLimits(3, 0.0, 0.5)
+#         f.SetParLimits(4, 0.0, 0.5)
+#         f.SetParLimits(5, 1, 1e7)
+
+#     hMC.Fit(fMC, "RQ")
+#     hPGun.Fit(fPGun, "RQ")
+
+#     mu_MC  = fMC.GetParameter(0)
+#     mu_PGun = fPGun.GetParameter(0)
+
+#     fMC.SetLineColor(ROOT.kRed)
+#     fPGun.SetLineColor(ROOT.kBlue)
+#     fPGun.SetLineStyle(2)
+
+#     # ------------------------------
+#     # Plot
+#     # ------------------------------
+#     c = ROOT.TCanvas(f"c_{E}", "", 800, 600)
+#     c.SetLeftMargin(0.12)
+
+#     hMC.GetXaxis().SetTitle("Summed rechit energy / calibration")
+#     hMC.GetYaxis().SetTitle("Normalized entries")
+
+#     hMC.Draw("HIST")
+#     hPGun.Draw("HIST SAME")
+#     fMC.Draw("SAME")
+#     fPGun.Draw("SAME")
+
+#     leg = ROOT.TLegend(0.55, 0.60, 0.88, 0.88)
+#     leg.SetBorderSize(0)
+#     leg.SetFillStyle(0)
+#     leg.AddEntry(hMC,  f"MC {E} GeV", "l")
+#     leg.AddEntry(0,    f"#mu_{{MC}} = {mu_MC:.4f}", "")
+#     leg.AddEntry(hPGun, "PGun", "l")
+#     leg.AddEntry(0,    f"#mu_{{PGun}} = {mu_PGun:.4f}", "")
+#     leg.Draw()
+
+#     c.SaveAs(f"{outdir}/Overlay_Cruijff_{E}GeV.png")
+#     c.SaveAs(f"{outdir}/Overlay_Cruijff_{E}GeV.pdf")
+#     c.Close()
+
+# print("\nAll overlay Cruijff fits done.")
+
+
+import awkward as ak
+import uproot
+import numpy as np
+import ROOT
+import pickle
+import os
+
+ROOT.gROOT.SetBatch(True)
+ROOT.gStyle.SetOptStat(0)
+
+# ==================================================
+# Cruijff function (PyROOT-safe)
+# ==================================================
+def Cruijff(x, par):
+    mean   = par[0]
+    sigmaL = par[1]
+    sigmaR = par[2]
+    alphaL = par[3]
+    alphaR = par[4]
+    norm   = par[5]
+
+    dx = x[0] - mean
+
+    if dx < 0:
+        sigma2 = 2.0 * sigmaL * sigmaL + alphaL * dx * dx
+    else:
+        sigma2 = 2.0 * sigmaR * sigmaR + alphaR * dx * dx
+
+    if sigma2 <= 0 or not np.isfinite(sigma2):
+        return 0.0
+
+    exponent = -dx * dx / sigma2
+    if not np.isfinite(exponent):
+        return 0.0
+
+    return norm * np.exp(exponent)
+
+def Gaussian(x, par):
+    norm  = par[0]
+    mean  = par[1]
+    sigma = par[2]
+
+    if sigma <= 0:
+        return 0.0
+
+    dx = x[0] - mean
+    return norm * np.exp(-0.5 * dx*dx / (sigma*sigma))
+
+
+
+# ==================================================
+# Dynamic fit range around peak
+# ==================================================
+def get_dynamic_fit_range(hist, coverage=0.95):
+    peak = hist.GetMaximumBin()
+    total = hist.Integral()
+    integ = hist.GetBinContent(peak)
+
+    lo = hi = peak
+    while integ / total < coverage:
+        if lo > 1:
+            lo -= 1
+            integ += hist.GetBinContent(lo)
+        if hi < hist.GetNbinsX():
+            hi += 1
+            integ += hist.GetBinContent(hi)
+        if lo == 1 and hi == hist.GetNbinsX():
+            break
+
+    return hist.GetBinLowEdge(lo), hist.GetBinLowEdge(hi + 1)
+
+
+# ==================================================
+# PGun → event-level energy sum
+# data[E][layer][event][rechit]
+# ==================================================
+def event_energy_from_PGun_energy(energy_dict):
+    layers = list(energy_dict.keys())
+    n_events = len(energy_dict[layers[0]])
+
+    evt_sum = np.zeros(n_events)
+    for layer in layers:
+        for i_evt, rechits in enumerate(energy_dict[layer]):
+            # Apply PGun-only transformation (BY DESIGN)
+            evt_sum[i_evt] += sum(2880.5 * e + 0.5 for e in rechits)
+
+    return evt_sum
+
+
+# ==================================================
+# Inputs
+# ==================================================
+energies = [20, 30, 50, 80, 100, 120, 150, 200, 250, 300]
+
+MC_base  = "./processed_files_good_rechits_MC/merged/E_"
+PGun_FILE = "layer_energy_jagged.pkl"
+
+outdir = "/eos/user/b/bbapi/www/HGCAL_Data_Analysis/Overlay_Cruijff_MC_vs_PKL"
+os.makedirs(outdir, exist_ok=True)
+
+# ==================================================
+# Load PGun once
+# ==================================================
+with open(PGun_FILE, "rb") as f:
+    PGun_data = pickle.load(f)
+
+energies_list = []
+
+sigma_MC_list = []
+sigma_PGun_list = []
+
+sigma_over_mu_MC_list = []
+sigma_over_mu_PGun_list = []
+
+
+# ==================================================
+# Loop over energies
+# ==================================================
+for E in energies:
+
+    # ------------------------------
+    # MC (RAW, no transformation)
+    # ------------------------------
+    mc_file = f"{MC_base}{E}GeV_merged.root"
+    mc_tree = uproot.open(mc_file)["rechitntupler/hits"]
+
+    mc_arr = mc_tree.arrays(
+        ["rechit_energy", "rechit_layer"],
+        library="ak"
+    )
+    mc_arr = mc_arr[mc_arr.rechit_layer <= 28]
+
+    mc_sum = ak.sum(mc_arr.rechit_energy, axis=1).to_numpy()
+
+    # ------------------------------
+    # PGun (TRANSFORMED)
+    # ------------------------------
+    PGun_sum = event_energy_from_PGun_energy(PGun_data[E])
+
+    # ------------------------------
+    # Histogram ranges (SEPARATE)
+    # ------------------------------
+    xmin_MC, xmax_MC   = np.percentile(mc_sum,  [0.5, 99.5])
+    xmin_PGun, xmax_PGun = np.percentile(PGun_sum, [0.5, 99.5])
+
+    xmin = min(xmin_MC, xmin_PGun)
+    xmax = max(xmax_MC, xmax_PGun)
+
+    dx = xmax - xmin
+    xmin -= 0.05 * dx
+    xmax += 0.05 * dx
+
+    # ------------------------------
+    # Histograms
+    # ------------------------------
+    hMC  = ROOT.TH1F(f"hMC_{E}",  "", 200, xmin, xmax)
+    hPGun = ROOT.TH1F(f"hPGun_{E}", "", 200, xmin, xmax)
+
+
+    for x in mc_sum:
+        hMC.Fill(x)
+    for x in PGun_sum:
+        hPGun.Fill(x)
+
+    hMC.Scale(1.0 / hMC.Integral())
+    hPGun.Scale(1.0 / hPGun.Integral())
+
+    hMC.SetLineColor(ROOT.kRed)
+    hMC.SetLineWidth(2)
+    hPGun.SetLineColor(ROOT.kBlue)
+    hPGun.SetLineWidth(2)
+
+    # ------------------------------
+    # Fit ranges (independent)
+    # ------------------------------
+    loMC, hiMC   = get_dynamic_fit_range(hMC)
+    loPGun, hiPGun = get_dynamic_fit_range(hPGun)
+
+    print(" fit range MC  : ", loMC, hiMC)
+    print(" fit range PGun : ", loPGun, hiPGun)
+
+    # ------------------------------
+    # Cruijff fits
+    # ------------------------------
+    # fMC  = ROOT.TF1(f"fMC_{E}",  Cruijff, loMC,  hiMC,  6)
+    # fPGun = ROOT.TF1(f"fPGun_{E}", Cruijff, loPGun, hiPGun, 6)
+
+    # for f, h in [(fMC, hMC), (fPGun, hPGun)]:
+    #     mean = h.GetMean()
+    #     rms  = h.GetRMS()
+    #     norm = h.GetMaximum()
+
+    #     print(" mean =", mean, " rms =", rms, " norm =", norm)
+
+    #     f.SetParameters(mean, rms, rms, 0.05, 0.05, norm)
+
+    #     f.SetParLimits(0, mean - 2*rms, mean + 2*rms)
+    #     f.SetParLimits(1, 0.05 * rms, 2.0 * rms)
+    #     f.SetParLimits(2, 0.05 * rms, 2.0 * rms)
+    #     # f.SetParLimits(3, 0.0, 0.5)
+    #     # f.SetParLimits(4, 0.0, 0.5)
+    #     f.SetParLimits(5, 0.0, 2*norm)
+
+    # ------------------------------
+    # Gaussian fits
+    # ------------------------------
+    fMC  = ROOT.TF1(f"fMC_{E}",  Gaussian, loMC,  hiMC, 3)
+    fPGun = ROOT.TF1(f"fPGun_{E}", Gaussian, loPGun, hiPGun, 3)
+
+
+    ymax = max(
+        hMC.GetMaximum(),
+        hPGun.GetMaximum(),
+        fMC.GetMaximum(),
+        fPGun.GetMaximum()
+    )
+
+    hMC.SetMaximum(1.25 * ymax)
+
+
+    for f, h in [(fMC, hMC), (fPGun, hPGun)]:
+        mean = h.GetMean()
+        rms  = h.GetRMS()
+        norm = h.GetMaximum()
+
+        # ROOT gaus parameters: [0]=norm, [1]=mean, [2]=sigma
+        f.SetParameters(norm, mean, rms)
+
+        f.SetParLimits(1, mean - 2*rms, mean + 2*rms)
+        f.SetParLimits(2, 0.1*rms, 2.0*rms)
+
+
+    hMC.Fit(fMC,  "RE", "", loMC, hiMC)
+    hPGun.Fit(fPGun, "RE", "", loPGun, hiPGun)
+
+    mu_MC  = fMC.GetParameter(1)
+    mu_PGun = fPGun.GetParameter(1)
+    sigma_MC  = fMC.GetParameter(2)
+    sigma_PGun = fPGun.GetParameter(2)
+
+    ratio = mu_PGun / mu_MC
+
+    sigma_over_mu_MC  = sigma_MC  / mu_MC
+    sigma_over_mu_PGun = sigma_PGun / mu_PGun
+
+    energies_list.append(E)
+
+    sigma_MC_list.append(sigma_MC)
+    sigma_PGun_list.append(sigma_PGun)
+
+    sigma_over_mu_MC_list.append(sigma_over_mu_MC)
+    sigma_over_mu_PGun_list.append(sigma_over_mu_PGun)
+
+    print(f"{E} GeV :  MC #sigma/#mu = {sigma_over_mu_MC:.4f}   PGun #sigma/#mu = {sigma_over_mu_PGun:.4f}")
+
+
+
+    c = ROOT.TCanvas(f"c_{E}", "", 900, 600)
+
+    c.SetLeftMargin(0.12)
+    c.SetRightMargin(0.30)
+
+    hMC.GetXaxis().SetTitle("Summed rechit energy")
+    hMC.GetYaxis().SetTitle("Normalized entries")
+
+    # hMC.SetMarkerStyle(20)
+    # hMC.SetMarkerSize(0.8)
+    # hMC.SetLineWidth(0)
+
+    # hPGun.SetMarkerStyle(21)
+    # hPGun.SetMarkerSize(0.8)
+    # hPGun.SetLineWidth(0)
+
+    # hMC.Draw("P")
+    # hPGun.Draw("P SAME")
+
+    # fMC.Draw("SAME")
+    # fPGun.Draw("SAME")
+
+    # MC style (blue)
+    hMC.SetMarkerStyle(20)
+    hMC.SetMarkerSize(0.8)
+    hMC.SetMarkerColor(ROOT.kBlue+1)
+    hMC.SetLineColor(ROOT.kBlue+1)
+    hMC.SetLineWidth(2)
+
+    # PGun style (red)
+    hPGun.SetMarkerStyle(21)
+    hPGun.SetMarkerSize(0.8)
+    hPGun.SetMarkerColor(ROOT.kRed+1)
+    hPGun.SetLineColor(ROOT.kRed+1)
+    hPGun.SetLineWidth(2)
+
+    hMC.Draw("P")
+    hPGun.Draw("P SAME")
+
+    fMC.SetLineColor(ROOT.kBlue+1)
+    fPGun.SetLineColor(ROOT.kRed+1)
+
+    fMC.Draw("SAME")
+    fPGun.Draw("SAME")
+
+    leg = ROOT.TLegend(0.72, 0.55, 0.98, 0.88)
+    leg.SetBorderSize(0)
+    leg.SetFillStyle(0)
+    leg.SetTextSize(0.035)
+
+
+    leg.AddEntry(hMC,  f"MC {E} GeV", "p")
+    leg.AddEntry(0,    f"#mu_{{MC}} = {mu_MC:.1f}", "")
+    leg.AddEntry(0,    f"#sigma_{{MC}} = {sigma_MC:.1f}", "")
+    leg.AddEntry(hPGun, f"PGun {E} GeV", "p")
+    leg.AddEntry(0,    f"#mu_{{PGun}} = {mu_PGun:.1f}", "")
+    leg.AddEntry(0,    f"#sigma_{{PGun}} = {sigma_PGun:.1f}", "")
+
+    leg.Draw()
+
+    leg2 = ROOT.TLegend(0.72, 0.20, 0.98, 0.52)
+    leg2.SetBorderSize(0)
+    leg2.SetFillStyle(0)
+    leg2.AddEntry(0, "#bf{Ratios}", "")
+    leg2.AddEntry(0, f"#mu_{{PGun}} / #mu_{{MC}} = {ratio:.3f}", "")
+    leg2.AddEntry(0, f"#sigma / #mu MC  = {sigma_over_mu_MC:.3f}", "")
+    leg2.AddEntry(0, f"#sigma / #mu PGun = {sigma_over_mu_PGun:.3f}", "")
+    leg2.Draw()
+
+    c.SaveAs(f"{outdir}/Overlay_Cruijff_{E}GeV.png")
+    c.SaveAs(f"{outdir}/Overlay_Cruijff_{E}GeV.pdf")
+    c.Close()
+
+c1 = ROOT.TCanvas("c_sigma", "Resolution at each beam energy", 900, 600)
+
+g_sigma_MC = ROOT.TGraph(len(energies_list),
+                         np.array(energies_list, dtype=float),
+                         np.array(sigma_MC_list, dtype=float))
+
+g_sigma_PGun = ROOT.TGraph(len(energies_list),
+                           np.array(energies_list, dtype=float),
+                           np.array(sigma_PGun_list, dtype=float))
+
+g_sigma_MC.SetLineColor(ROOT.kRed)
+g_sigma_MC.SetMarkerColor(ROOT.kRed)
+g_sigma_MC.SetMarkerStyle(20)
+
+g_sigma_PGun.SetLineColor(ROOT.kBlue)
+g_sigma_PGun.SetMarkerColor(ROOT.kBlue)
+g_sigma_PGun.SetMarkerStyle(21)
+
+# g_sigma_MC.SetTitle(";Energy [GeV];#sigma")
+
+g_sigma_PGun.SetTitle("Resolution at each beam energy;Beam energy E [GeV];#sigma");
+
+g_sigma_PGun.GetXaxis().SetTitleSize(0.05);
+g_sigma_PGun.GetYaxis().SetTitleSize(0.05);
+
+g_sigma_PGun.Draw("AP")
+g_sigma_MC.Draw("P SAME")
+
+g_sigma_PGun.GetYaxis().SetRangeUser(50.0, 500.0)
+
+legS = ROOT.TLegend(0.15, 0.70, 0.40, 0.88)
+legS.SetBorderSize(0)
+legS.SetFillStyle(0)
+legS.AddEntry(g_sigma_MC,  "#sigma  MC",  "lp")
+legS.AddEntry(g_sigma_PGun,"#sigma  PGun","lp")
+legS.Draw()
+
+c1.SaveAs(f"{outdir}/sigma_vs_energy.png")
+c1.SaveAs(f"{outdir}/sigma_vs_energy.pdf")
+c1.Close()
+
+
+c2 = ROOT.TCanvas("c_sigma_over_mu", "Relative resolution at each beam energy", 900, 600)
+
+g_somu_MC = ROOT.TGraph(len(energies_list),
+                        np.array(energies_list, dtype=float),
+                        np.array(sigma_over_mu_MC_list, dtype=float))
+
+g_somu_PGun = ROOT.TGraph(len(energies_list),
+                          np.array(energies_list, dtype=float),
+                          np.array(sigma_over_mu_PGun_list, dtype=float))
+
+g_somu_MC.SetLineColor(ROOT.kBlue)
+g_somu_MC.SetMarkerColor(ROOT.kBlue)
+g_somu_MC.SetMarkerStyle(20)
+
+g_somu_PGun.SetLineColor(ROOT.kRed)
+g_somu_PGun.SetMarkerColor(ROOT.kRed)
+g_somu_PGun.SetMarkerStyle(21)
+
+# g_somu_MC.SetLineStyle(0)
+# g_somu_MC.SetMarkerStyle(20)
+# g_somu_MC.SetMarkerSize(1.4)
+
+# g_somu_PGun.SetLineStyle(0)
+# g_somu_PGun.SetMarkerStyle(21)
+# g_somu_PGun.SetMarkerSize(1.4)
+
+
+# g_somu_MC.SetTitle(";Energy [GeV];#sigma / #mu")
+
+g_somu_PGun.SetTitle("Relative resolution at each beam energy;Beam energy E [GeV];#sigma/#mu");
+
+g_somu_PGun.GetXaxis().SetTitleSize(0.05);
+g_somu_PGun.GetYaxis().SetTitleSize(0.05);
+
+# g_somu_MC.Draw("APL")
+# g_somu_PGun.Draw("APL SAME")
+
+g_somu_PGun.Draw("AP")
+g_somu_MC.Draw("P SAME")
+
+# g_somu_PGun.GetYaxis().SetRangeUser(0.0, 0.14)
+
+legR = ROOT.TLegend(0.65, 0.70, 0.90, 0.88)
+legR.SetBorderSize(0)
+legR.SetFillStyle(0)
+legR.AddEntry(g_somu_MC,  "#sigma/#mu  MC",  "lp")
+legR.AddEntry(g_somu_PGun,"#sigma/#mu  PGun","lp")
+legR.Draw()
+
+c2.SaveAs(f"{outdir}/sigmaOverMu_vs_energy.png")
+c2.SaveAs(f"{outdir}/sigmaOverMu_vs_energy.pdf")
+c2.Close()
+
+
+print("\nAll overlay Cruijff fits completed successfully.")
+
