@@ -22,7 +22,9 @@
 energy_to_files_MC.json
 energy_to_files_DATA.json
 layer_energy_jagged.pkl
+layer_energy_jagged_1GeV.pkl
 *.h5
+good_events_map_20.json
 
 process/
 

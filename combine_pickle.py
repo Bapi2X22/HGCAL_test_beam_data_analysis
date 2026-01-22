@@ -53,12 +53,16 @@ import pickle
 from tqdm import tqdm   # add tqdm
 
 # Directories
-pt_dir = "./processed_files_MC_after_presel/"
+pt_dir = "./Matteo_files_to_torch_after_CEH_subtraction_MC/"
 pickle_dir = os.path.join(pt_dir, "targets")
 
 # Get sorted list of files by creation/order (like `ls -ltrh`)
 pt_files = sorted(glob.glob(os.path.join(pt_dir, "*.pt")), key=os.path.getmtime)
 pickle_files = sorted(glob.glob(os.path.join(pickle_dir, "*.pickle")), key=os.path.getmtime)
+
+
+print("pt_files:", pt_files)
+print("pickle_files:", pickle_files)
 
 # Sanity check: same number of files
 assert len(pt_files) == len(pickle_files), "Mismatch in number of .pt and .pickle files"
@@ -79,9 +83,8 @@ for pt_file, pickle_file in tqdm(zip(pt_files, pickle_files), total=len(pt_files
     all_trueE.extend(trueE_list)  # append all events
 
 # Save merged files
-torch.save(all_hits, os.path.join(pt_dir, "cartfeat_MC_presel.pt"))
-with open(os.path.join(pt_dir, "trueE_target_MC_presel.pickle"), "wb") as f:
+torch.save(all_hits, os.path.join(pt_dir, "cartfeat_MC_from_matteo_files_without_presel.pt"))
+with open(os.path.join(pt_dir, "trueE_target_MC_from_matteo_files_without_presel.pickle"), "wb") as f:
     pickle.dump(all_trueE, f)
 
-print(f"Merged {len(pt_files)} files into cartfeat_MC_presel.pt and trueE_target_MC_presel.pickle")
-
+print(f"Merged {len(pt_files)} files into cartfeat_MC_from_matteo_files_without_presel.pt and trueE_target_MC_from_matteo_files_without_presel.pickle") 

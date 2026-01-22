@@ -320,9 +320,9 @@ def event_energy_from_PGun_energy(energy_dict):
 energies = [20, 30, 50, 80, 100, 120, 150, 200, 250, 300]
 
 MC_base  = "./processed_files_good_rechits_MC/merged/E_"
-PGun_FILE = "layer_energy_jagged.pkl"
+PGun_FILE = "layer_energy_jagged_1GeV.pkl"
 
-outdir = "/eos/user/b/bbapi/www/HGCAL_Data_Analysis/Overlay_Cruijff_MC_vs_PKL"
+outdir = "/eos/user/b/bbapi/www/HGCAL_Data_Analysis/Overlay_Cruijff_MC_vs_PKL_1GeV"
 os.makedirs(outdir, exist_ok=True)
 
 # ==================================================
@@ -335,6 +335,9 @@ energies_list = []
 
 sigma_MC_list = []
 sigma_PGun_list = []
+
+mu_MC_list = []
+mu_PGun_list = []
 
 sigma_over_mu_MC_list = []
 sigma_over_mu_PGun_list = []
@@ -380,8 +383,8 @@ for E in energies:
     # ------------------------------
     # Histograms
     # ------------------------------
-    hMC  = ROOT.TH1F(f"hMC_{E}",  "", 200, xmin, xmax)
-    hPGun = ROOT.TH1F(f"hPGun_{E}", "", 200, xmin, xmax)
+    hMC  = ROOT.TH1F(f"hMC_{E}",  f"Summed rechit energy distribution ({E} GeV)", 200, xmin, xmax)
+    hPGun = ROOT.TH1F(f"hPGun_{E}", f"Summed rechit energy distribution ({E} GeV)", 200, xmin, xmax)
 
 
     for x in mc_sum:
@@ -475,6 +478,9 @@ for E in energies:
     sigma_MC_list.append(sigma_MC)
     sigma_PGun_list.append(sigma_PGun)
 
+    mu_MC_list.append(mu_MC)
+    mu_PGun_list.append(mu_PGun)
+
     sigma_over_mu_MC_list.append(sigma_over_mu_MC)
     sigma_over_mu_PGun_list.append(sigma_over_mu_PGun)
 
@@ -518,6 +524,10 @@ for E in energies:
     hPGun.SetLineColor(ROOT.kRed+1)
     hPGun.SetLineWidth(2)
 
+    n_MC   = int(hMC.GetEntries())
+    n_PGun = int(hPGun.GetEntries())
+
+
     hMC.Draw("P")
     hPGun.Draw("P SAME")
 
@@ -527,18 +537,34 @@ for E in energies:
     fMC.Draw("SAME")
     fPGun.Draw("SAME")
 
+    latex = ROOT.TLatex()
+    latex.SetNDC(True)
+    latex.SetTextFont(42)
+    latex.SetTextSize(0.035)
+
+    latex.DrawLatex(0.15, 0.86, "Bin width = 1 GeV")
+
+
     leg = ROOT.TLegend(0.72, 0.55, 0.98, 0.88)
     leg.SetBorderSize(0)
     leg.SetFillStyle(0)
     leg.SetTextSize(0.035)
 
 
-    leg.AddEntry(hMC,  f"MC {E} GeV", "p")
-    leg.AddEntry(0,    f"#mu_{{MC}} = {mu_MC:.1f}", "")
-    leg.AddEntry(0,    f"#sigma_{{MC}} = {sigma_MC:.1f}", "")
-    leg.AddEntry(hPGun, f"PGun {E} GeV", "p")
-    leg.AddEntry(0,    f"#mu_{{PGun}} = {mu_PGun:.1f}", "")
-    leg.AddEntry(0,    f"#sigma_{{PGun}} = {sigma_PGun:.1f}", "")
+    # leg.AddEntry(hMC,  f"MC {E} GeV", "p")
+    # leg.AddEntry(0,    f"#mu_{{MC}} = {mu_MC:.1f}", "")
+    # leg.AddEntry(0,    f"#sigma_{{MC}} = {sigma_MC:.1f}", "")
+    # leg.AddEntry(hPGun, f"PGun {E} GeV", "p")
+    # leg.AddEntry(0,    f"#mu_{{PGun}} = {mu_PGun:.1f}", "")
+    # leg.AddEntry(0,    f"#sigma_{{PGun}} = {sigma_PGun:.1f}", "")
+
+    leg.AddEntry(hMC, f"MC (N={n_MC})", "p")
+    leg.AddEntry(0,   f"#mu_{{MC}} = {mu_MC:.1f}", "")
+    leg.AddEntry(0,   f"#sigma_{{MC}} = {sigma_MC:.1f}", "")
+
+    leg.AddEntry(hPGun, f"PGun (N={n_PGun})", "p")
+    leg.AddEntry(0,     f"#mu_{{PGun}} = {mu_PGun:.1f}", "")
+    leg.AddEntry(0,     f"#sigma_{{PGun}} = {sigma_PGun:.1f}", "")
 
     leg.Draw()
 
@@ -585,6 +611,14 @@ g_sigma_MC.Draw("P SAME")
 
 g_sigma_PGun.GetYaxis().SetRangeUser(50.0, 500.0)
 
+lat1 = ROOT.TLatex()
+lat1.SetNDC(True)
+lat1.SetTextFont(42)
+lat1.SetTextSize(0.035)
+
+lat1.DrawLatex(0.72, 0.18, "Bin width = 1 GeV")
+
+
 legS = ROOT.TLegend(0.15, 0.70, 0.40, 0.88)
 legS.SetBorderSize(0)
 legS.SetFillStyle(0)
@@ -598,6 +632,7 @@ c1.Close()
 
 
 c2 = ROOT.TCanvas("c_sigma_over_mu", "Relative resolution at each beam energy", 900, 600)
+c2.SetLeftMargin(0.14)
 
 g_somu_MC = ROOT.TGraph(len(energies_list),
                         np.array(energies_list, dtype=float),
@@ -630,12 +665,20 @@ g_somu_PGun.SetTitle("Relative resolution at each beam energy;Beam energy E [GeV
 
 g_somu_PGun.GetXaxis().SetTitleSize(0.05);
 g_somu_PGun.GetYaxis().SetTitleSize(0.05);
+g_somu_PGun.GetYaxis().SetTitleOffset(1.4)
 
 # g_somu_MC.Draw("APL")
 # g_somu_PGun.Draw("APL SAME")
 
 g_somu_PGun.Draw("AP")
 g_somu_MC.Draw("P SAME")
+
+lat2 = ROOT.TLatex()
+lat2.SetNDC(True)
+lat2.SetTextFont(42)
+lat2.SetTextSize(0.035)
+
+lat2.DrawLatex(0.15, 0.86, "Bin width = 1 GeV")
 
 # g_somu_PGun.GetYaxis().SetRangeUser(0.0, 0.14)
 
@@ -649,6 +692,56 @@ legR.Draw()
 c2.SaveAs(f"{outdir}/sigmaOverMu_vs_energy.png")
 c2.SaveAs(f"{outdir}/sigmaOverMu_vs_energy.pdf")
 c2.Close()
+
+c3 = ROOT.TCanvas("c_mu", "Mean at each beam energy", 900, 600)
+c3.SetLeftMargin(0.14)
+
+
+g_mu_MC = ROOT.TGraph(len(energies_list),
+                      np.array(energies_list, dtype=float),
+                      np.array(mu_MC_list, dtype=float))
+
+g_mu_PGun = ROOT.TGraph(len(energies_list),
+                        np.array(energies_list, dtype=float),
+                        np.array(mu_PGun_list, dtype=float))
+
+# MC style (blue)
+g_mu_MC.SetLineColor(ROOT.kBlue)
+g_mu_MC.SetMarkerColor(ROOT.kBlue)
+g_mu_MC.SetMarkerStyle(20)
+
+# PGun style (red)
+g_mu_PGun.SetLineColor(ROOT.kRed)
+g_mu_PGun.SetMarkerColor(ROOT.kRed)
+g_mu_PGun.SetMarkerStyle(21)
+
+g_mu_PGun.SetTitle("Mean reconstructed energy at each beam energy;Beam energy E [GeV];#mu [GeV]")
+g_mu_PGun.GetXaxis().SetTitleSize(0.05)
+g_mu_PGun.GetYaxis().SetTitleSize(0.05)
+g_mu_PGun.GetYaxis().SetTitleOffset(1.4)
+
+
+g_mu_PGun.Draw("AP")
+g_mu_MC.Draw("P SAME")
+
+# Bin width label (bottom right or top-left — choose one)
+lat3 = ROOT.TLatex()
+lat3.SetNDC(True)
+lat3.SetTextFont(42)
+lat3.SetTextSize(0.035)
+lat3.DrawLatex(0.15, 0.86, "Bin width = 1 GeV")
+
+legM = ROOT.TLegend(0.65, 0.18, 0.90, 0.35)
+legM.SetBorderSize(0)
+legM.SetFillStyle(0)
+legM.AddEntry(g_mu_MC,   "#mu  MC",   "lp")
+legM.AddEntry(g_mu_PGun, "#mu  PGun", "lp")
+legM.Draw()
+
+c3.SaveAs(f"{outdir}/mu_vs_energy.png")
+c3.SaveAs(f"{outdir}/mu_vs_energy.pdf")
+c3.Close()
+
 
 
 print("\nAll overlay Cruijff fits completed successfully.")
